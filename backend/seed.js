@@ -1,6 +1,12 @@
 // Seed script: demo data for the College Event & Registration Management System.
+// STATUS: DRAFT - not yet exercised against a database. The idempotency claim
+// below is the intended design, to be verified (and fixed if needed) in the
+// seed milestone before submission. Do not rely on it yet.
 // Usage: node seed.js   (reads MONGO_URI from .env)
-// Idempotent: skips accounts that already exist, so it is safe to re-run.
+// Intended to be idempotent: skips accounts/events/registrations that already
+// exist, and performs no deletes or drops.
+// The demo passwords below are throwaway demo credentials for local/grading
+// use only, bcrypt-hashed before storage.
 
 require('dotenv').config();
 const mongoose = require('mongoose');
