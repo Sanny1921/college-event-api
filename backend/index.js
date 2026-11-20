@@ -161,7 +161,153 @@ app.post('/api/users', authRequired, requireRole('admin'), async (req, res) => {
     res.status(500).json({ error: { code: 'SERVER_ERROR', message: err.message } });
   }
 });
-// TODO (day 3): event CRUD (organizer/admin writes), upcoming/past listing, search
+// Escape regex metacharacters so query-string search/category values are
+// treated as literal text (prevents regex injection and accidental ReDoS).
+function escapeRegExp(s) {
+  return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function isValidId(id) {
+  return mongoose.Types.ObjectId.isValid(id);
+}
+
+// Validate event date fields: deadline must be before the event date, and a new
+// event cannot be dated in the past (brief: validate event dates and capacity).
+function validateEventDates({ date, registrationDeadline }, { allowPast = false } = {}) {
+  const d = new Date(date);
+  const dl = new Date(registrationDeadline);
+  if (isNaN(d) || isNaN(dl)) return 'date and registrationDeadline must be valid dates';
+  if (dl >= d) return 'registrationDeadline must be before the event date';
+  if (!allowPast && d <= new Date()) return 'Event date must be in the future';
+  return null;
+}
+
+// Shape an event for API responses, including live seats + registration status.
+async function eventJson(ev) {
+  const registered = await Registration.countDocuments({ event: ev._id, status: 'registered' });
+  const seatsAvailable = Math.max(0, ev.maxCapacity - registered);
+  const now = new Date();
+  let registrationStatus;
+  if (ev.cancelled) registrationStatus = 'cancelled';
+  else if (ev.date <= now) registrationStatus = 'closed';
+  else if (ev.registrationDeadline <= now) registrationStatus = 'deadline_passed';
+  else if (seatsAvailable === 0) registrationStatus = 'full';
+  else registrationStatus = 'open';
+  return {
+    id: ev._id,
+    title: ev.title,
+    description: ev.description,
+    category: ev.category,
+    venue: ev.venue,
+    date: ev.date,
+    registrationDeadline: ev.registrationDeadline,
+    maxCapacity: ev.maxCapacity,
+    cancelled: ev.cancelled,
+    createdBy: ev.createdBy,
+    totalRegistrations: registered,
+    seatsAvailable,
+    registrationStatus,
+  };
+}
+
+// ---------- Event routes ----------
+
+// Create an event - organizers and admins only.
+app.post('/api/events', authRequired, requireRole('organizer', 'admin'), async (req, res) => {
+  try {
+    const { title, description, category, venue, date, registrationDeadline, maxCapacity } = req.body || {};
+    if (!title || !description || !category || !venue || !date || !registrationDeadline || maxCapacity == null) {
+      return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'title, description, category, venue, date, registrationDeadline and maxCapacity are required' } });
+    }
+    if (!Number.isInteger(maxCapacity) || maxCapacity < 1) {
+      return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'maxCapacity must be a positive integer' } });
+    }
+    const dateError = validateEventDates({ date, registrationDeadline });
+    if (dateError) {
+      return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: dateError } });
+    }
+    const ev = await Event.create({ title, description, category, venue, date, registrationDeadline, maxCapacity, createdBy: req.user.id });
+    res.status(201).json({ event: await eventJson(ev) });
+  } catch (err) {
+    res.status(500).json({ error: { code: 'SERVER_ERROR', message: err.message } });
+  }
+});
+
+// List events. Query: filter=upcoming|past, search (title), category, date (YYYY-MM-DD).
+app.get('/api/events', async (req, res) => {
+  try {
+    const { filter, search, category, date } = req.query;
+    const query = {};
+    const now = new Date();
+    if (filter === 'upcoming') { query.date = { $gt: now }; query.cancelled = false; }
+    else if (filter === 'past') { query.date = { $lte: now }; }
+    if (search) query.title = { $regex: escapeRegExp(search), $options: 'i' };
+    if (category) query.category = { $regex: `^${escapeRegExp(category)}$`, $options: 'i' };
+    if (date) {
+      const day = new Date(date);
+      if (isNaN(day)) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'date must be a valid date (YYYY-MM-DD)' } });
+      const next = new Date(day); next.setDate(next.getDate() + 1);
+      query.date = Object.assign(query.date || {}, { $gte: day, $lt: next });
+    }
+    const events = await Event.find(query).sort({ date: 1 });
+    res.json({ events: await Promise.all(events.map(eventJson)) });
+  } catch (err) {
+    res.status(500).json({ error: { code: 'SERVER_ERROR', message: err.message } });
+  }
+});
+
+// Event details.
+app.get('/api/events/:id', async (req, res) => {
+  try {
+    if (!isValidId(req.params.id)) {
+      return res.status(400).json({ error: { code: 'INVALID_ID', message: 'Invalid event id' } });
+    }
+    const ev = await Event.findById(req.params.id);
+    if (!ev) return res.status(404).json({ error: { code: 'EVENT_NOT_FOUND', message: 'Event not found' } });
+    res.json({ event: await eventJson(ev) });
+  } catch (err) {
+    res.status(500).json({ error: { code: 'SERVER_ERROR', message: err.message } });
+  }
+});
+
+// Update an event - the organizer who created it, or an admin. Also used to cancel
+// an event by sending { "cancelled": true }.
+app.put('/api/events/:id', authRequired, requireRole('organizer', 'admin'), async (req, res) => {
+  try {
+    if (!isValidId(req.params.id)) {
+      return res.status(400).json({ error: { code: 'INVALID_ID', message: 'Invalid event id' } });
+    }
+    const ev = await Event.findById(req.params.id);
+    if (!ev) return res.status(404).json({ error: { code: 'EVENT_NOT_FOUND', message: 'Event not found' } });
+    // Ownership check: organizers manage only their own events.
+    if (req.user.role !== 'admin' && String(ev.createdBy) !== req.user.id) {
+      return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'You can manage only events you created' } });
+    }
+    const updates = {};
+    for (const field of ['title', 'description', 'category', 'venue', 'date', 'registrationDeadline', 'maxCapacity', 'cancelled']) {
+      if (req.body[field] !== undefined) updates[field] = req.body[field];
+    }
+    const next = { ...ev.toObject(), ...updates };
+    if (!Number.isInteger(next.maxCapacity) || next.maxCapacity < 1) {
+      return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'maxCapacity must be a positive integer' } });
+    }
+    // Capacity cannot drop below seats already taken.
+    const registered = await Registration.countDocuments({ event: ev._id, status: 'registered' });
+    if (next.maxCapacity < registered) {
+      return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: `maxCapacity cannot be below the ${registered} students already registered` } });
+    }
+    const dateError = validateEventDates(next, { allowPast: true });
+    if (dateError) {
+      return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: dateError } });
+    }
+    Object.assign(ev, updates);
+    await ev.save();
+    res.json({ event: await eventJson(ev) });
+  } catch (err) {
+    res.status(500).json({ error: { code: 'SERVER_ERROR', message: err.message } });
+  }
+});
+
 // TODO (day 4): registration rules - duplicates, deadline, capacity, cancel
 // TODO (day 5): organizer dashboard APIs + ownership checks
 // TODO (day 6): validation polish + automated tests
