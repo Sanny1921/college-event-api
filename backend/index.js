@@ -38,6 +38,10 @@ const eventSchema = new mongoose.Schema(
     // Seats currently taken. Maintained atomically by the register/cancel
     // routes ($inc guarded by capacity / zero) so concurrent registrations
     // cannot oversell; read endpoints recompute from Registration rows.
+    // Known limitation: seat reservation and the Registration write are two
+    // operations, not a transaction - a process crash exactly between them can
+    // leak one seat in the counter (never oversell; enforcement drifts
+    // conservative). Reconcile with a Registration count if drift is suspected.
     registeredCount: { type: Number, default: 0, min: 0 },
     cancelled: { type: Boolean, default: false },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
@@ -415,14 +419,22 @@ app.delete('/api/registrations/:id', authRequired, requireRole('student'), async
     if (reg.event && reg.event.date <= new Date()) {
       return res.status(400).json({ error: { code: 'CANCEL_NOT_PERMITTED', message: 'Registrations cannot be cancelled after the event has started' } });
     }
-    reg.status = 'cancelled';
-    await reg.save();
+    // Atomically flip registered -> cancelled: only the request that wins the
+    // transition releases the seat, so concurrent cancels cannot double-decrement.
+    const flipped = await Registration.findOneAndUpdate(
+      { _id: reg._id, status: 'registered' },
+      { status: 'cancelled' },
+      { new: true }
+    );
+    if (!flipped) {
+      return res.status(400).json({ error: { code: 'ALREADY_CANCELLED', message: 'This registration is already cancelled' } });
+    }
     // Release the seat atomically (never below zero).
     await Event.updateOne(
       { _id: reg.event ? reg.event._id : reg.event, registeredCount: { $gt: 0 } },
       { $inc: { registeredCount: -1 } }
     );
-    res.json({ registration: { id: reg._id, event: reg.event ? reg.event._id : reg.event, status: reg.status } });
+    res.json({ registration: { id: flipped._id, event: reg.event ? reg.event._id : reg.event, status: flipped.status } });
   } catch (err) {
     res.status(500).json({ error: { code: 'SERVER_ERROR', message: err.message } });
   }

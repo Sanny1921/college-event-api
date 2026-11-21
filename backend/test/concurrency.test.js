@@ -121,6 +121,33 @@ test('cancel/rejoin racing a new registrant for the last seat never oversells', 
   }
 });
 
+test('double concurrent cancel releases the seat exactly once', async () => {
+  const s = await makeUser('race-dblcancel@test.dev');
+
+  for (let round = 0; round < 5; round++) {
+    const ev = await makeEvent(2);
+    const reg = await api(`/api/events/${ev._id}/register`, { method: 'POST', token: s.token });
+    assert.equal(reg.status, 201);
+    const regId = reg.json.registration.id;
+
+    const [c1, c2] = await Promise.all([
+      api(`/api/registrations/${regId}`, { method: 'DELETE', token: s.token }),
+      api(`/api/registrations/${regId}`, { method: 'DELETE', token: s.token }),
+    ]);
+    const statuses = [c1.status, c2.status].sort();
+    assert.deepEqual(statuses, [200, 400], `round ${round}: expected one 200 and one 400, got ${statuses}`);
+    const loser = c1.status === 400 ? c1 : c2;
+    assert.equal(loser.json.error.code, 'ALREADY_CANCELLED');
+
+    // The seat was released exactly once: counter back to 0, no active rows.
+    const active = await Registration.countDocuments({ event: ev._id, status: 'registered' });
+    assert.equal(active, 0);
+    const after = await Event.findById(ev._id);
+    assert.equal(after.registeredCount, 0, `round ${round}: counter ${after.registeredCount} after double cancel`);
+    console.log(`round ${round}: statuses ${statuses}, counter ${after.registeredCount}`);
+  }
+});
+
 test('concurrent cancels and registrations leave a consistent final state', async () => {
   const ev = await makeEvent(2);
   const holders = [await makeUser('race-h0@test.dev'), await makeUser('race-h1@test.dev')];
