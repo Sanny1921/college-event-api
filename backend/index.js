@@ -35,6 +35,10 @@ const eventSchema = new mongoose.Schema(
     date: { type: Date, required: true },
     registrationDeadline: { type: Date, required: true },
     maxCapacity: { type: Number, required: true, min: 1 },
+    // Seats currently taken. Maintained atomically by the register/cancel
+    // routes ($inc guarded by capacity / zero) so concurrent registrations
+    // cannot oversell; read endpoints recompute from Registration rows.
+    registeredCount: { type: Number, default: 0, min: 0 },
     cancelled: { type: Boolean, default: false },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   },
@@ -331,33 +335,38 @@ app.post('/api/events/:id/register', authRequired, requireRole('student'), async
     if (existing) {
       return res.status(409).json({ error: { code: 'DUPLICATE_REGISTRATION', message: 'You are already registered for this event' } });
     }
-    const registered = await Registration.countDocuments({ event: ev._id, status: 'registered' });
-    if (registered >= ev.maxCapacity) {
+    // Atomically take a seat: the counter increments only while below
+    // capacity, so simultaneous last-seat registrations cannot oversell.
+    const seat = await Event.findOneAndUpdate(
+      { _id: ev._id, registeredCount: { $lt: ev.maxCapacity } },
+      { $inc: { registeredCount: 1 } },
+      { new: true }
+    );
+    if (!seat) {
       return res.status(400).json({ error: { code: 'EVENT_FULL', message: 'This event is full' } });
     }
-    // A previous cancelled registration (if any) is reactivated, otherwise a new one is created.
-    let reg = await Registration.findOne({ event: ev._id, student: req.user.id, status: 'cancelled' });
-    if (reg) {
-      reg.status = 'registered';
-      await reg.save();
-    } else {
-      try {
+    // Seat reserved; attach the registration. Any failure releases the seat.
+    let reg;
+    try {
+      // A previous cancelled registration (if any) is reactivated. The
+      // conditional filter makes concurrent reactivations safe: only one can
+      // win the cancelled -> registered flip, the other falls through to
+      // create, hits the unique index and returns 409 after releasing its seat.
+      reg = await Registration.findOneAndUpdate(
+        { event: ev._id, student: req.user.id, status: 'cancelled' },
+        { status: 'registered' },
+        { new: true }
+      );
+      if (!reg) {
         reg = await Registration.create({ event: ev._id, student: req.user.id });
-      } catch (err) {
-        // The partial unique index converts a race-condition duplicate into a clean 409.
-        if (err.code === 11000) {
-          return res.status(409).json({ error: { code: 'DUPLICATE_REGISTRATION', message: 'You are already registered for this event' } });
-        }
-        throw err;
       }
-    }
-    // Post-insert capacity re-check: if a concurrent registration slipped in
-    // between the count check and the write, undo this one and report full.
-    const afterCount = await Registration.countDocuments({ event: ev._id, status: 'registered' });
-    if (afterCount > ev.maxCapacity) {
-      reg.status = 'cancelled';
-      await reg.save();
-      return res.status(400).json({ error: { code: 'EVENT_FULL', message: 'This event is full' } });
+    } catch (err) {
+      await Event.updateOne({ _id: ev._id, registeredCount: { $gt: 0 } }, { $inc: { registeredCount: -1 } });
+      // The partial unique index converts a race-condition duplicate into a clean 409.
+      if (err.code === 11000) {
+        return res.status(409).json({ error: { code: 'DUPLICATE_REGISTRATION', message: 'You are already registered for this event' } });
+      }
+      throw err;
     }
     res.status(201).json({ registration: { id: reg._id, event: reg.event, student: reg.student, status: reg.status } });
   } catch (err) {
@@ -408,6 +417,11 @@ app.delete('/api/registrations/:id', authRequired, requireRole('student'), async
     }
     reg.status = 'cancelled';
     await reg.save();
+    // Release the seat atomically (never below zero).
+    await Event.updateOne(
+      { _id: reg.event ? reg.event._id : reg.event, registeredCount: { $gt: 0 } },
+      { $inc: { registeredCount: -1 } }
+    );
     res.json({ registration: { id: reg._id, event: reg.event ? reg.event._id : reg.event, status: reg.status } });
   } catch (err) {
     res.status(500).json({ error: { code: 'SERVER_ERROR', message: err.message } });

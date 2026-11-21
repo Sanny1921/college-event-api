@@ -66,7 +66,11 @@ async function main() {
   ];
   for (const [student, event] of registrations) {
     const existing = await Registration.findOne({ event: event._id, student: student._id, status: 'registered' });
-    if (!existing) await Registration.create({ event: event._id, student: student._id });
+    if (!existing) {
+      await Registration.create({ event: event._id, student: student._id });
+      // Keep the seat counter in sync (the register route maintains it via $inc).
+      await Event.updateOne({ _id: event._id }, { $inc: { registeredCount: 1 } });
+    }
   }
 
   console.log('Seed complete:');
