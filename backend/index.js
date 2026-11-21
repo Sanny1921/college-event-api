@@ -308,7 +308,112 @@ app.put('/api/events/:id', authRequired, requireRole('organizer', 'admin'), asyn
   }
 });
 
-// TODO (day 4): registration rules - duplicates, deadline, capacity, cancel
+// Register the logged-in STUDENT for an upcoming event.
+// Blocks: cancelled/past events, deadline passed, duplicates, full events.
+app.post('/api/events/:id/register', authRequired, requireRole('student'), async (req, res) => {
+  try {
+    if (!isValidId(req.params.id)) {
+      return res.status(400).json({ error: { code: 'INVALID_ID', message: 'Invalid event id' } });
+    }
+    const ev = await Event.findById(req.params.id);
+    if (!ev) return res.status(404).json({ error: { code: 'EVENT_NOT_FOUND', message: 'Event not found' } });
+    const now = new Date();
+    if (ev.cancelled) {
+      return res.status(400).json({ error: { code: 'EVENT_CANCELLED', message: 'This event has been cancelled' } });
+    }
+    if (ev.date <= now) {
+      return res.status(400).json({ error: { code: 'EVENT_NOT_UPCOMING', message: 'Registration is only open for upcoming events' } });
+    }
+    if (ev.registrationDeadline <= now) {
+      return res.status(400).json({ error: { code: 'DEADLINE_PASSED', message: 'The registration deadline for this event has passed' } });
+    }
+    const existing = await Registration.findOne({ event: ev._id, student: req.user.id, status: 'registered' });
+    if (existing) {
+      return res.status(409).json({ error: { code: 'DUPLICATE_REGISTRATION', message: 'You are already registered for this event' } });
+    }
+    const registered = await Registration.countDocuments({ event: ev._id, status: 'registered' });
+    if (registered >= ev.maxCapacity) {
+      return res.status(400).json({ error: { code: 'EVENT_FULL', message: 'This event is full' } });
+    }
+    // A previous cancelled registration (if any) is reactivated, otherwise a new one is created.
+    let reg = await Registration.findOne({ event: ev._id, student: req.user.id, status: 'cancelled' });
+    if (reg) {
+      reg.status = 'registered';
+      await reg.save();
+    } else {
+      try {
+        reg = await Registration.create({ event: ev._id, student: req.user.id });
+      } catch (err) {
+        // The partial unique index converts a race-condition duplicate into a clean 409.
+        if (err.code === 11000) {
+          return res.status(409).json({ error: { code: 'DUPLICATE_REGISTRATION', message: 'You are already registered for this event' } });
+        }
+        throw err;
+      }
+    }
+    // Post-insert capacity re-check: if a concurrent registration slipped in
+    // between the count check and the write, undo this one and report full.
+    const afterCount = await Registration.countDocuments({ event: ev._id, status: 'registered' });
+    if (afterCount > ev.maxCapacity) {
+      reg.status = 'cancelled';
+      await reg.save();
+      return res.status(400).json({ error: { code: 'EVENT_FULL', message: 'This event is full' } });
+    }
+    res.status(201).json({ registration: { id: reg._id, event: reg.event, student: reg.student, status: reg.status } });
+  } catch (err) {
+    res.status(500).json({ error: { code: 'SERVER_ERROR', message: err.message } });
+  }
+});
+
+// The student's own registrations (brief: students can view only their own).
+app.get('/api/registrations/my', authRequired, requireRole('student'), async (req, res) => {
+  try {
+    const regs = await Registration.find({ student: req.user.id }).populate('event');
+    res.json({
+      registrations: regs.map((r) => ({
+        id: r._id,
+        status: r.status,
+        event: r.event ? {
+          id: r.event._id,
+          title: r.event.title,
+          category: r.event.category,
+          venue: r.event.venue,
+          date: r.event.date,
+          registrationDeadline: r.event.registrationDeadline,
+          cancelled: r.event.cancelled,
+        } : null,
+      })),
+    });
+  } catch (err) {
+    res.status(500).json({ error: { code: 'SERVER_ERROR', message: err.message } });
+  }
+});
+
+// Cancel a registration. Students cancel their own; permitted until the event starts.
+app.delete('/api/registrations/:id', authRequired, requireRole('student'), async (req, res) => {
+  try {
+    if (!isValidId(req.params.id)) {
+      return res.status(400).json({ error: { code: 'INVALID_ID', message: 'Invalid registration id' } });
+    }
+    const reg = await Registration.findById(req.params.id).populate('event');
+    if (!reg) return res.status(404).json({ error: { code: 'REGISTRATION_NOT_FOUND', message: 'Registration not found' } });
+    if (String(reg.student) !== req.user.id) {
+      return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'You can cancel only your own registrations' } });
+    }
+    if (reg.status === 'cancelled') {
+      return res.status(400).json({ error: { code: 'ALREADY_CANCELLED', message: 'This registration is already cancelled' } });
+    }
+    if (reg.event && reg.event.date <= new Date()) {
+      return res.status(400).json({ error: { code: 'CANCEL_NOT_PERMITTED', message: 'Registrations cannot be cancelled after the event has started' } });
+    }
+    reg.status = 'cancelled';
+    await reg.save();
+    res.json({ registration: { id: reg._id, event: reg.event ? reg.event._id : reg.event, status: reg.status } });
+  } catch (err) {
+    res.status(500).json({ error: { code: 'SERVER_ERROR', message: err.message } });
+  }
+});
+
 // TODO (day 5): organizer dashboard APIs + ownership checks
 // TODO (day 6): validation polish + automated tests
 
