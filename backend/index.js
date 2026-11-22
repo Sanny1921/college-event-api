@@ -440,7 +440,48 @@ app.delete('/api/registrations/:id', authRequired, requireRole('student'), async
   }
 });
 
-// TODO (day 5): organizer dashboard APIs + ownership checks
+// ---------- Organizer dashboard routes ----------
+
+// Attendee list for one event - the organizer who created it, or an admin.
+// Query: search (student name or email).
+app.get('/api/events/:id/registrations', authRequired, requireRole('organizer', 'admin'), async (req, res) => {
+  try {
+    if (!isValidId(req.params.id)) {
+      return res.status(400).json({ error: { code: 'INVALID_ID', message: 'Invalid event id' } });
+    }
+    const ev = await Event.findById(req.params.id);
+    if (!ev) return res.status(404).json({ error: { code: 'EVENT_NOT_FOUND', message: 'Event not found' } });
+    if (req.user.role !== 'admin' && String(ev.createdBy) !== req.user.id) {
+      return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'You can view attendees only for events you created' } });
+    }
+    const regs = await Registration.find({ event: ev._id }).populate('student', 'name email');
+    const search = req.query.search ? String(req.query.search).toLowerCase() : null;
+    const attendees = regs
+      .filter((r) => !search || (r.student && (r.student.name.toLowerCase().includes(search) || r.student.email.toLowerCase().includes(search))))
+      .map((r) => ({
+        registrationId: r._id,
+        status: r.status,
+        registeredAt: r.createdAt,
+        student: r.student ? { id: r.student._id, name: r.student.name, email: r.student.email } : null,
+      }));
+    res.json({ event: await eventJson(ev), attendees });
+  } catch (err) {
+    res.status(500).json({ error: { code: 'SERVER_ERROR', message: err.message } });
+  }
+});
+
+// Organizer dashboard: every event the organizer created (all events for an admin)
+// with total registrations, available seats and registration status.
+app.get('/api/dashboard/organizer', authRequired, requireRole('organizer', 'admin'), async (req, res) => {
+  try {
+    const query = req.user.role === 'admin' ? {} : { createdBy: req.user.id };
+    const events = await Event.find(query).sort({ date: 1 });
+    res.json({ events: await Promise.all(events.map(eventJson)) });
+  } catch (err) {
+    res.status(500).json({ error: { code: 'SERVER_ERROR', message: err.message } });
+  }
+});
+
 // TODO (day 6): validation polish + automated tests
 
 // ---------- Start ----------
