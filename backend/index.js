@@ -119,6 +119,12 @@ app.post('/api/auth/register', async (req, res) => {
     if (!name || !email || !password) {
       return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'name, email and password are required' } });
     }
+    if (isBlank(name) || name.length > FIELD_LIMITS.name) {
+      return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: `name must be a non-empty string of at most ${FIELD_LIMITS.name} characters` } });
+    }
+    if (!isEmail(email)) {
+      return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'email must be a valid email address' } });
+    }
     if (String(password).length < 6) {
       return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Password must be at least 6 characters' } });
     }
@@ -158,6 +164,9 @@ app.post('/api/users', authRequired, requireRole('admin'), async (req, res) => {
     if (!name || !email || !password || !['organizer', 'admin'].includes(role)) {
       return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'name, email, password and role (organizer|admin) are required' } });
     }
+    if (isBlank(name) || name.length > FIELD_LIMITS.name || !isEmail(email) || String(password).length < 6) {
+      return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'name must be non-empty, email must be valid and password must be at least 6 characters' } });
+    }
     const exists = await User.findOne({ email: String(email).toLowerCase() });
     if (exists) {
       return res.status(409).json({ error: { code: 'EMAIL_IN_USE', message: 'An account with this email already exists' } });
@@ -177,6 +186,30 @@ function escapeRegExp(s) {
 
 function isValidId(id) {
   return mongoose.Types.ObjectId.isValid(id);
+}
+
+// Basic email shape check for account creation.
+function isEmail(s) {
+  return typeof s === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
+}
+
+// True for missing or whitespace-only strings.
+function isBlank(s) {
+  return typeof s !== 'string' || s.trim() === '';
+}
+
+// Field length caps (keep junk payloads out of the database).
+const FIELD_LIMITS = { title: 120, description: 2000, category: 60, venue: 120, name: 80 };
+
+// Validate the text fields of an event payload. Returns an error message or null.
+function validateEventText(fields) {
+  for (const f of ['title', 'description', 'category', 'venue']) {
+    if (fields[f] !== undefined) {
+      if (isBlank(fields[f])) return `${f} must be a non-empty string`;
+      if (fields[f].length > FIELD_LIMITS[f]) return `${f} must be at most ${FIELD_LIMITS[f]} characters`;
+    }
+  }
+  return null;
 }
 
 // Validate event date fields: deadline must be before the event date, and a new
@@ -226,6 +259,10 @@ app.post('/api/events', authRequired, requireRole('organizer', 'admin'), async (
     const { title, description, category, venue, date, registrationDeadline, maxCapacity } = req.body || {};
     if (!title || !description || !category || !venue || !date || !registrationDeadline || maxCapacity == null) {
       return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'title, description, category, venue, date, registrationDeadline and maxCapacity are required' } });
+    }
+    const textError = validateEventText({ title, description, category, venue });
+    if (textError) {
+      return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: textError } });
     }
     if (!Number.isInteger(maxCapacity) || maxCapacity < 1) {
       return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'maxCapacity must be a positive integer' } });
@@ -295,6 +332,13 @@ app.put('/api/events/:id', authRequired, requireRole('organizer', 'admin'), asyn
     for (const field of ['title', 'description', 'category', 'venue', 'date', 'registrationDeadline', 'maxCapacity', 'cancelled']) {
       if (req.body[field] !== undefined) updates[field] = req.body[field];
     }
+    const textError = validateEventText(updates);
+    if (textError) {
+      return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: textError } });
+    }
+    if (updates.cancelled !== undefined && typeof updates.cancelled !== 'boolean') {
+      return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'cancelled must be a boolean' } });
+    }
     const next = { ...ev.toObject(), ...updates };
     if (!Number.isInteger(next.maxCapacity) || next.maxCapacity < 1) {
       return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'maxCapacity must be a positive integer' } });
@@ -308,9 +352,20 @@ app.put('/api/events/:id', authRequired, requireRole('organizer', 'admin'), asyn
     if (dateError) {
       return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: dateError } });
     }
-    Object.assign(ev, updates);
-    await ev.save();
-    res.json({ event: await eventJson(ev) });
+    // Apply atomically, guarded by the live seat counter: if a registration
+    // took a seat between the check above and this write, the counter exceeds
+    // the new capacity and the update fails instead of overselling. This
+    // linearizes capacity reductions against concurrent registrations on the
+    // event document (within the counter's documented accuracy).
+    const updated = await Event.findOneAndUpdate(
+      { _id: ev._id, registeredCount: { $lte: next.maxCapacity } },
+      { $set: updates },
+      { new: true }
+    );
+    if (!updated) {
+      return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'maxCapacity cannot be below the seats already registered' } });
+    }
+    res.json({ event: await eventJson(updated) });
   } catch (err) {
     res.status(500).json({ error: { code: 'SERVER_ERROR', message: err.message } });
   }
@@ -339,10 +394,12 @@ app.post('/api/events/:id/register', authRequired, requireRole('student'), async
     if (existing) {
       return res.status(409).json({ error: { code: 'DUPLICATE_REGISTRATION', message: 'You are already registered for this event' } });
     }
-    // Atomically take a seat: the counter increments only while below
-    // capacity, so simultaneous last-seat registrations cannot oversell.
+    // Atomically take a seat: the counter increments only while below the
+    // event's CURRENT capacity. The comparison must happen server-side with
+    // $expr - a literal baked in from the earlier findById would go stale if
+    // a concurrent PUT cuts capacity between the read and this write.
     const seat = await Event.findOneAndUpdate(
-      { _id: ev._id, registeredCount: { $lt: ev.maxCapacity } },
+      { _id: ev._id, $expr: { $lt: ['$registeredCount', '$maxCapacity'] } },
       { $inc: { registeredCount: 1 } },
       { new: true }
     );
@@ -483,6 +540,22 @@ app.get('/api/dashboard/organizer', authRequired, requireRole('organizer', 'admi
 });
 
 // TODO (day 6): validation polish + automated tests
+
+// ---------- Fallback handlers ----------
+
+// Unknown API routes return the same JSON error shape as everything else.
+app.use('/api', (req, res) => {
+  res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Route not found' } });
+});
+
+// Malformed JSON bodies (and other body-parse failures) return JSON, not the
+// default Express HTML error page.
+app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
+  if (err && (err.type === 'entity.parse.failed' || err.type === 'entity.too.large')) {
+    return res.status(400).json({ error: { code: 'BAD_JSON', message: 'Request body is not valid JSON' } });
+  }
+  res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'Unexpected server error' } });
+});
 
 // ---------- Start ----------
 
