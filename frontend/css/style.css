@@ -1,0 +1,140 @@
+/* Campus Events frontend - shared styles. */
+:root {
+  --bg: #f6f7f9;
+  --card: #ffffff;
+  --ink: #1c2333;
+  --muted: #5b6474;
+  --accent: #1d4ed8;
+  --accent-dark: #173ea8;
+  --border: #dde1e8;
+  --error-bg: #fdecec;
+  --error-ink: #b3261e;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+h1 { font-size: 1.6rem; margin: 0 0 16px; }
+h2 { font-size: 1.15rem; margin: 8px 0 6px; }
+
+.muted { color: var(--muted); }
+
+/* Navbar */
+.navbar {
+  background: var(--card);
+  border-bottom: 1px solid var(--border);
+}
+.navbar-inner {
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 12px 20px;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+.brand {
+  font-weight: 700;
+  font-size: 1.15rem;
+  color: var(--ink);
+  text-decoration: none;
+}
+.nav-links { display: flex; gap: 16px; flex: 1; }
+.nav-links a { color: var(--muted); text-decoration: none; }
+.nav-links a:hover { color: var(--accent); }
+.nav-auth { display: flex; align-items: center; gap: 10px; }
+.nav-user { color: var(--muted); }
+
+/* Buttons */
+.btn {
+  font: inherit;
+  padding: 8px 16px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  cursor: pointer;
+}
+.btn:disabled { opacity: 0.6; cursor: default; }
+.btn-primary { background: var(--accent); color: #fff; }
+.btn-primary:hover:not(:disabled) { background: var(--accent-dark); }
+.btn-secondary { background: transparent; border-color: var(--border); color: var(--ink); }
+.btn-secondary:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+
+/* Layout */
+.page {
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 28px 20px 48px;
+}
+.auth-page { display: flex; justify-content: center; }
+
+/* Cards */
+.card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 20px;
+}
+.auth-card {
+  width: 100%;
+  max-width: 420px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.auth-card label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-weight: 600;
+}
+.auth-card input {
+  font: inherit;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.auth-card input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.form-note { color: var(--muted); margin: 0; }
+.form-error {
+  background: var(--error-bg);
+  color: var(--error-ink);
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin: 0;
+}
+.form-alt { color: var(--muted); margin: 0; }
+.form-alt a { color: var(--accent); }
+
+/* Events */
+.event-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 16px;
+}
+.event-card h2 { margin-top: 10px; }
+
+.badge {
+  display: inline-block;
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--accent);
+  background: #e8effd;
+  border-radius: 999px;
+  padding: 3px 10px;
+}
+
+@media (max-width: 640px) {
+  .navbar-inner { gap: 12px; }
+  .nav-links { order: 3; width: 100%; }
+  .event-grid { grid-template-columns: 1fr; }
+}

@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Campus Events - College Event &amp; Registration Management</title>
+  <link rel="stylesheet" href="/css/style.css" />
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script>Babel.registerPreset("react-classic", { presets: [[Babel.availablePresets.react, { runtime: "classic" }]] });</script>
+</head>
+<body>
+  <div id="root"></div>
+  <script src="/js/api.js"></script>
+  <script type="text/babel" data-presets="react-classic" src="/js/components/Navbar.js"></script>
+  <script type="text/babel" data-presets="react-classic" src="/js/components/AuthPages.js"></script>
+  <script type="text/babel" data-presets="react-classic" src="/js/components/EventsPage.js"></script>
+  <script type="text/babel" data-presets="react-classic" src="/js/components/App.js"></script>
+</body>
+</html>

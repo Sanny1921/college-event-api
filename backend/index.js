@@ -12,6 +12,12 @@ const app = express();
 app.use(express.json());
 app.use(cors({ origin: process.env.FRONTEND_URL || true }));
 
+// The frontend is a build-free React app (CDN React + Babel standalone) served
+// straight from this same server, so local runs and the deployed demo need no
+// separate hosting or CORS setup.
+const path = require('path');
+app.use(express.static(path.join(__dirname, '..', 'frontend')));
+
 // ---------- Mongoose models ----------
 
 // Roles from the brief: student, organizer and admin.
