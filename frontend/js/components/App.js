@@ -29,12 +29,17 @@ window.App = function App() {
   }
 
   let page;
+  const eventMatch = route.match(/^\/events\/([a-f0-9]{24})$/i);
   if (route === '/login') {
     page = <window.LoginPage onLogin={handleLogin} onNavigate={navigate} />;
   } else if (route === '/register') {
     page = <window.RegisterPage onLogin={handleLogin} onNavigate={navigate} />;
+  } else if (route === '/my') {
+    page = <window.MyRegistrationsPage user={user} onNavigate={navigate} />;
+  } else if (eventMatch) {
+    page = <window.EventDetailPage eventId={eventMatch[1]} user={user} onNavigate={navigate} />;
   } else {
-    page = <window.EventsPage />;
+    page = <window.EventsPage onNavigate={navigate} />;
   }
 
   return (

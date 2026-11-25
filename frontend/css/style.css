@@ -138,3 +138,24 @@ h2 { font-size: 1.15rem; margin: 8px 0 6px; }
   .nav-links { order: 3; width: 100%; }
   .event-grid { grid-template-columns: 1fr; }
 }
+
+/* Day 8: events browsing, detail and my registrations */
+.tabs { display: flex; gap: 8px; margin: 12px 0; }
+.tab { padding: 8px 16px; border: 1px solid #cbd5e1; background: #fff; border-radius: 6px; cursor: pointer; font-size: 14px; }
+.tab-active { background: #1d4ed8; color: #fff; border-color: #1d4ed8; }
+.filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.filters input { padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 14px; }
+.event-card-link { cursor: pointer; }
+.event-card-link:hover { border-color: #1d4ed8; }
+.event-detail { max-width: 720px; margin-top: 16px; }
+.actions { margin-top: 16px; display: flex; gap: 8px; }
+.btn-danger { background: #dc2626; color: #fff; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer; }
+.btn-danger:disabled, .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+.badge-cancelled { background: #dc2626; color: #fff; margin-left: 6px; }
+.status-open { background: #16a34a; color: #fff; }
+.status-full, .status-closed, .status-deadline_passed { background: #64748b; color: #fff; }
+.status-cancelled { background: #dc2626; color: #fff; }
+.reg-registered { background: #16a34a; color: #fff; }
+.reg-cancelled { background: #64748b; color: #fff; }
+.reg-list { display: grid; gap: 12px; }
+.form-success { color: #16a34a; }
