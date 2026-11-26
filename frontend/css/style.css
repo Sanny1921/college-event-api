@@ -159,3 +159,19 @@ h2 { font-size: 1.15rem; margin: 8px 0 6px; }
 .reg-cancelled { background: #64748b; color: #fff; }
 .reg-list { display: grid; gap: 12px; }
 .form-success { color: #16a34a; }
+
+/* Day 9: organizer dashboard */
+.dashboard-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.form-card { max-width: 560px; display: grid; gap: 12px; padding: 20px; }
+.form-card label { display: grid; gap: 4px; font-size: 14px; }
+.form-card input, .form-card textarea { padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 14px; font-family: inherit; }
+.form-card textarea { min-height: 90px; resize: vertical; }
+.attendee-table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 8px; overflow: hidden; }
+.attendee-table th, .attendee-table td { text-align: left; padding: 10px 12px; border-bottom: 1px solid #e2e8f0; font-size: 14px; }
+.attendee-table th { background: #f1f5f9; }
+
+/* Mobile fix (Day 9 QA): attendee table is wider than a phone viewport;
+   let it scroll horizontally instead of clipping columns. */
+@media (max-width: 600px) {
+  .attendee-table { display: block; overflow-x: auto; white-space: nowrap; }
+}

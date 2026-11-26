@@ -36,6 +36,8 @@ window.App = function App() {
     page = <window.RegisterPage onLogin={handleLogin} onNavigate={navigate} />;
   } else if (route === '/my') {
     page = <window.MyRegistrationsPage user={user} onNavigate={navigate} />;
+  } else if (route === '/dashboard') {
+    page = <window.OrganizerDashboardPage user={user} onNavigate={navigate} />;
   } else if (eventMatch) {
     page = <window.EventDetailPage eventId={eventMatch[1]} user={user} onNavigate={navigate} />;
   } else {

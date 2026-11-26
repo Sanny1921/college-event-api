@@ -1,10 +1,10 @@
 // Seed script: demo data for the College Event & Registration Management System.
-// STATUS: DRAFT - not yet exercised against a database. The idempotency claim
-// below is the intended design, to be verified (and fixed if needed) in the
-// seed milestone before submission. Do not rely on it yet.
+// Idempotency verified 2026-11-26 against college_events_test: re-running with
+// existing data adds nothing (counts unchanged, no duplicate title+creator
+// pairs, registeredCount matches the live Registration count for every event).
 // Usage: node seed.js   (reads MONGO_URI from .env)
-// Intended to be idempotent: skips accounts/events/registrations that already
-// exist, and performs no deletes or drops.
+// Performs no deletes or drops; skips accounts/events/registrations that
+// already exist.
 // The demo passwords below are throwaway demo credentials for local/grading
 // use only, bcrypt-hashed before storage.
 
