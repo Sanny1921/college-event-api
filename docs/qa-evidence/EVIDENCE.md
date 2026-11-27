@@ -50,3 +50,23 @@ Mobile (390x844, mobile UA; horizontal overflow checked absent on every screen):
 
 Known cosmetic note: the navbar wraps into multiple rows at 390px width;
 readable and fully usable, not broken.
+
+---
+
+# Final verification pass (2026-11-27)
+
+- Source revision: final README/dashboard commit of 2026-11-27 (see git log)
+- Backend suite: 44/44 passing, run on 2026-11-27 before the browser passes
+- Database: `college_events_test` re-seeded after the test run (seed output
+  "5 events, 6 active registrations")
+- All four e2e passes re-run green on 2026-11-27: student desktop, student
+  mobile (390x844), organizer dashboard desktop, organizer dashboard mobile
+
+Final captures (prefixed a3-final-):
+
+| Capture set | What it proves |
+| --- | --- |
+| a3-final-student-01..08 | Full student flow on desktop: upcoming list, search, category filter, past tab, detail, register (seats 198 -> 197 via API), My Registrations, cancel (seat freed back to 198) |
+| a3-final-student-m01..m04 | Student list, search, detail and My Registrations on a 390px mobile viewport, no horizontal overflow |
+| a3-final-dash-01..06 | Organizer dashboard on desktop: event list, attendees, attendee search (3 -> 1 row for "priya"), create event, edit capacity (40 -> 45 shown), cancel + re-open |
+| a3-final-dash-m01..m06 | Same organizer flow on the 390px viewport, no page-level horizontal overflow; the attendee table scrolls horizontally by design (Day 9 fix) |
