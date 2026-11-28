@@ -1,4 +1,4 @@
-// Events browsing page: upcoming/past tabs plus title search and
+// Events browsing page: upcoming/today/past tabs plus title search and
 // category/date filters, all wired to GET /api/events query params.
 window.EventsPage = function EventsPage({ onNavigate }) {
   const [events, setEvents] = React.useState(null);
@@ -27,6 +27,7 @@ window.EventsPage = function EventsPage({ onNavigate }) {
       <h1>Events</h1>
       <div className="tabs">
         <button className={'tab' + (tab === 'upcoming' ? ' tab-active' : '')} onClick={() => setTab('upcoming')}>Upcoming</button>
+        <button className={'tab' + (tab === 'today' ? ' tab-active' : '')} onClick={() => setTab('today')}>Today</button>
         <button className={'tab' + (tab === 'past' ? ' tab-active' : '')} onClick={() => setTab('past')}>Past</button>
       </div>
       <div className="filters">
@@ -53,7 +54,7 @@ window.EventsPage = function EventsPage({ onNavigate }) {
       </div>
       {error && <p className="form-error">{error}</p>}
       {!events && !error && <p className="muted">Loading events...</p>}
-      {events && events.length === 0 && <p className="muted">No {tab} events match.</p>}
+      {events && events.length === 0 && <p className="muted">{tab === 'today' ? 'No events today.' : `No ${tab} events match.`}</p>}
       <div className="event-grid">
         {events && events.map((ev) => (
           <article className="card event-card event-card-link" key={ev.id} onClick={() => openEvent(ev.id)}>

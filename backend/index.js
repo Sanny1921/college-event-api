@@ -284,7 +284,15 @@ app.post('/api/events', authRequired, requireRole('organizer', 'admin'), async (
   }
 });
 
-// List events. Query: filter=upcoming|past, search (title), category, date (YYYY-MM-DD).
+// Start/end of the calendar day (Asia/Kolkata, UTC+05:30, no DST) containing `at`.
+// The server runs in UTC, so day bounds are computed explicitly.
+function istDayBounds(at = new Date()) {
+  const IST_MS = 5.5 * 3600 * 1000, DAY_MS = 86400000;
+  const startMs = Math.floor((at.getTime() + IST_MS) / DAY_MS) * DAY_MS - IST_MS;
+  return { start: new Date(startMs), end: new Date(startMs + DAY_MS) };
+}
+
+// List events. Query: filter=upcoming|today|past (today = event starts on the current IST calendar day), search (title), category, date (YYYY-MM-DD).
 app.get('/api/events', async (req, res) => {
   try {
     const { filter, search, category, date } = req.query;
@@ -292,6 +300,10 @@ app.get('/api/events', async (req, res) => {
     const now = new Date();
     if (filter === 'upcoming') { query.date = { $gt: now }; query.cancelled = false; }
     else if (filter === 'past') { query.date = { $lte: now }; }
+    else if (filter === 'today') {
+      const { start, end } = istDayBounds(now);
+      query.date = { $gte: start, $lt: end };
+    }
     if (search) query.title = { $regex: escapeRegExp(search), $options: 'i' };
     if (category) query.category = { $regex: `^${escapeRegExp(category)}$`, $options: 'i' };
     if (date) {
@@ -586,4 +598,4 @@ async function start() {
 // for its app/models without starting a listener.
 if (require.main === module) start();
 
-module.exports = { app, connect, User, Event, Registration };
+module.exports = { app, connect, User, Event, Registration, istDayBounds };
