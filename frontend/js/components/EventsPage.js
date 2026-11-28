@@ -1,9 +1,9 @@
-// Events browsing page: upcoming/today/past tabs plus title search and
+// Events browsing page: today (default)/upcoming/past tabs plus title search and
 // category/date filters, all wired to GET /api/events query params.
 window.EventsPage = function EventsPage({ onNavigate }) {
   const [events, setEvents] = React.useState(null);
   const [error, setError] = React.useState('');
-  const [tab, setTab] = React.useState('upcoming');
+  const [tab, setTab] = React.useState('today');
   const [search, setSearch] = React.useState('');
   const [category, setCategory] = React.useState('');
   const [date, setDate] = React.useState('');
@@ -26,8 +26,8 @@ window.EventsPage = function EventsPage({ onNavigate }) {
     <main className="page">
       <h1>Events</h1>
       <div className="tabs">
-        <button className={'tab' + (tab === 'upcoming' ? ' tab-active' : '')} onClick={() => setTab('upcoming')}>Upcoming</button>
         <button className={'tab' + (tab === 'today' ? ' tab-active' : '')} onClick={() => setTab('today')}>Today</button>
+        <button className={'tab' + (tab === 'upcoming' ? ' tab-active' : '')} onClick={() => setTab('upcoming')}>Upcoming</button>
         <button className={'tab' + (tab === 'past' ? ' tab-active' : '')} onClick={() => setTab('past')}>Past</button>
       </div>
       <div className="filters">
