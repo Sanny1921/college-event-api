@@ -54,7 +54,7 @@ testing if you want demo data back in that database.
 | POST | `/api/auth/login` | public | Log in (all roles), returns JWT |
 | POST | `/api/users` | admin | Create organizer or admin accounts |
 | POST | `/api/events` | organizer/admin | Create an event |
-| GET | `/api/events` | public | List events; `filter=upcoming\|past`, `search`, `category`, `date=YYYY-MM-DD` |
+| GET | `/api/events` | public | List events; `filter=upcoming\|today\|past` (`today` = events starting on the current IST calendar day), `search`, `category`, `date=YYYY-MM-DD` |
 | GET | `/api/events/:id` | public | Event details with seats available and registration status |
 | PUT | `/api/events/:id` | organizer (own) / admin | Update an event; `{"cancelled": true}` cancels it |
 | POST | `/api/events/:id/register` | student | Register for an upcoming event |
