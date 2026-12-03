@@ -116,8 +116,8 @@ then `Event.updateOne({ _id: <id> }, { $set: { registeredCount: <count> } })`.
 
 ## Frontend pages
 
-- `#/` - event browsing: Upcoming/Past tabs, title search, category and date
-  filters.
+- `#/` - event browsing: Today (default), Upcoming and Past tabs, title search,
+  category and date filters.
 - `#/events/:id` - event detail with register / cancel for students.
 - `#/my` - the student's registrations with cancel.
 - `#/dashboard` - organizer dashboard: create/edit events, attendee list
